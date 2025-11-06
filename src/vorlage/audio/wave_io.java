@@ -7,53 +7,66 @@ import java.io.IOException;
 public class wave_io {
 	
 	public static void main(String[] args) {
-	
-		if (args.length < 1) {
-			try { throw new WavFileException("At least one filename specified  (" + args.length + ")"); }
-			catch (WavFileException e1) { e1.printStackTrace(); }
+		
+		// Es werden mindestens 2 Argumente erwartet:
+		// <in.wav> <out.wav>
+		// Optional: 3. Argument: [bitsToReduce]
+		if (args.length < 2) {
+			System.err.println("Verwendung: java wave_io <in.wav> <out.wav> [bitsToReduce]");
+			return;
 		}
-	
-		try {
-			
-			// Argumente einlesen
-			String inFilename=args[0];
-			
-			// Zugriff auf die einzelne Samples im Array readWavFile.sound[i]
-			WavFile readWavFile = WavFile.read_wav(inFilename);
-			
-			// Sample (Bytes) pro Kanal (z. B. links und rechts bei Stereo). 
-			long numFrames = readWavFile.getNumFrames(); 
-			
-			// Anzahl der Kanaäle (mono=1/stereo=2)
-			int numChannels = readWavFile.getNumChannels();
-			
-			// Anzahl Abtastpunkte
-			int samples = (int) numFrames * numChannels;
-			
-			// Bitszahl
-			int validBits = readWavFile.getValidBits();
-			
-			// Abtastrate/Samplerate 
-			long sampleRate = readWavFile.getSampleRate();
-			
-			
-			// Implementierung *******************************************************************************************
-			String outFilename = inFilename.replace(".wav", "") + "_samples.txt";
 
-			try (BufferedWriter w = new BufferedWriter(new FileWriter(outFilename))) {
-				short[] s = (short[]) readWavFile.sound; // sound ist short[]
+		try {
+			// Argumente einlesen
+			String inFilename  = args[0]; // Audio-Datei zum Einlesen
+			String outFilename = args[1]; // Audio-Datei zum Schreiben
+
+			// Optional: Wieviele Bits reduzieren?
+			int bitsToReduce = 0;
+			if (args.length >= 3) {
+				bitsToReduce = Integer.parseInt(args[2]);  // z.B. 1, 2, 4, 8 ...
+			}
+
+			// WAV einlesen
+			WavFile readWavFile = WavFile.read_wav(inFilename);
+
+			// Anzahl Frames
+			long numFrames   = readWavFile.getNumFrames();
+			// Kanäle
+			int  numChannels = readWavFile.getNumChannels();
+			// Gültige Bits
+			int  validBits   = readWavFile.getValidBits();
+			// Sample Rate
+			long sampleRate  = readWavFile.getSampleRate();
+
+			// Hier liegen die Samples (16 Bit, short[])
+			short[] s = (short[]) readWavFile.sound;
+
+			// *** Bitreduzierung ***
+			if (bitsToReduce > 0) {
+				int factor = (int) Math.pow(2, bitsToReduce); // 2^bitsToReduce
 				for (int i = 0; i < s.length; i++) {
-					w.write(s[i] + ""); // Umwandlung in String
-					w.newLine();
+					int v = s[i];              // nach int heben, damit nichts schiefgeht
+					v = (v / factor) * factor; // erst teilen, dann wieder multiplizieren
+					s[i] = (short) v;
 				}
 			}
 
-			System.out.println("Samples gespeichert in: " + outFilename);
+			// Optional: Samples zusätzlich als Text speichern (wie bisher)
+			String txtFilename = inFilename.replace(".wav", "") + "_samples.txt";
+			try (BufferedWriter w = new BufferedWriter(new FileWriter(txtFilename))) {
+				for (int i = 0; i < s.length; i++) {
+					w.write(s[i] + "");
+					w.newLine();
+				}
+			}
+			System.out.println("Samples gespeichert in: " + txtFilename);
 
-			// Speicherung der Ausgabedatei (2.Argument)
-			if(args.length == 2)
-				WavFile.write_wav(args[1], numChannels, numFrames, validBits, sampleRate, readWavFile.sound);
-			
+			// WAV-Datei schreiben
+			WavFile.write_wav(outFilename, numChannels, numFrames, validBits, sampleRate, s);
+
+			System.out.println("Bitreduziertes File gespeichert als: " + outFilename);
+
 		} catch (IOException | WavFileException e) {
 			e.printStackTrace();
 		}
